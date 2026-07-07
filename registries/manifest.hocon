@@ -92,4 +92,9 @@
     #     python -m neuro_san_studio run --server-http-port 8081 --nsflow-port 4174
     "agent_network_architect.hocon": false,
 
+    #
+    # Clauder -- privacy-preserving developer matchmaker (hackathon PoC)
+    #
+    "clauder.hocon": true,
+
 }

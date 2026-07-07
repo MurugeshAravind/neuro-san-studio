@@ -1,0 +1,196 @@
+//
+// Clauder -- privacy-preserving proximity + semantic matchmaker for developers
+// Hackathon PoC. All data is mock/hardcoded (see /mock_data).
+//
+// NOTE on the "allow" blocks below: they follow the documented sly_data
+// security pattern (agents declare which sly_data keys may cross a given
+// boundary: back to the client, or on to a downstream agent/network).
+// The empty sly_data: [] lists intentionally prevent any raw data from
+// propagating upstream to the client -- the privacy guarantee of the design.
+//
+{
+  // Load the shared LLM configuration from a single source of truth.
+  // This allows changing the model in one place rather than per-network.
+  // Note that the file path here is relative to the root level of the repo.
+  include "config/llm_config.hocon",
+
+  "tools": [
+
+    // ---------------------------------------------------------------
+    // 1. Frontman -- entry point. Routes, never touches raw profile
+    //    text or raw coordinates itself.
+    // ---------------------------------------------------------------
+    {
+      "name": "clauder_frontman",
+      "function": {
+        "description": "Entry point for Clauder. Given a requesting developer's id, finds nearby developers and recommends the best collaboration match.",
+        "parameters": {
+          "type": "object",
+          "properties": {
+            "requester_id": {
+              "type": "string",
+              "description": "The developer_id of the person asking for a match."
+            }
+          },
+          "required": ["requester_id"]
+        }
+      },
+      "instructions": "You are the Frontman Coordinator for Clauder, a developer matchmaker. Given a requester_id: (1) call proximity_routing_agent with the requester_id to get a list of nearby developers and their proximity bucket (same_floor / same_building). (2) call profile_scoping_agent with the requester_id AND each nearby developer_id to get each person's extracted skill/interest tags -- never ask for or repeat raw profile file text. (3) call compatibility_recommendation_agent with the requester's tags and the list of (developer_id, tags, proximity) for every nearby developer, and return its structured recommendation to the user. Never fabricate developer ids, tags, or proximity information yourself -- only use what the tools/agents return.",
+      "tools": [
+        "profile_scoping_agent",
+        "proximity_routing_agent",
+        "compatibility_recommendation_agent"
+      ],
+      "allow": {
+        "to_upstream": {
+          "sly_data": []
+        }
+      }
+    },
+
+    // ---------------------------------------------------------------
+    // 2. Profile Scoping Agent -- turns raw global.md into tags only
+    // ---------------------------------------------------------------
+    {
+      "name": "profile_scoping_agent",
+      "function": {
+        "description": "Extracts structured skill/interest tags for one or more developers from their local profile context file (global.md), without exposing raw file contents.",
+        "parameters": {
+          "type": "object",
+          "properties": {
+            "developer_ids": {
+              "type": "array",
+              "items": { "type": "string" },
+              "description": "List of developer_id values to look up."
+            }
+          },
+          "required": ["developer_ids"]
+        }
+      },
+      "instructions": "For each developer_id given to you, call ProfileReaderTool with that developer_id and collect the returned tags. Return a list of objects, one per developer: { developer_id, tags }. Do not editorialize, summarize sentiment, or repeat any raw profile text -- ProfileReaderTool already strips that out for you. If a developer_id has no profile on file, return an empty tags list for it rather than guessing.",
+      "tools": ["ProfileReaderTool"],
+      "allow": {
+        "to_upstream": {
+          "sly_data": []
+        }
+      }
+    },
+    {
+      "name": "ProfileReaderTool",
+      "function": {
+        "description": "Reads one developer's local global.md profile file and returns extracted skill/interest tags. Raw file text is kept out of the chat stream entirely.",
+        "parameters": {
+          "type": "object",
+          "properties": {
+            "developer_id": {
+              "type": "string",
+              "description": "The developer_id whose profile should be read."
+            }
+          },
+          "required": ["developer_id"]
+        }
+      },
+      "class": "profile_reader_tool.ProfileReaderTool"
+    },
+
+    // ---------------------------------------------------------------
+    // 3. Proximity Routing Agent -- physical co-location only
+    // ---------------------------------------------------------------
+    {
+      "name": "proximity_routing_agent",
+      "function": {
+        "description": "Finds developers who are physically near a given requester (same floor or same building), without exposing raw coordinates.",
+        "parameters": {
+          "type": "object",
+          "properties": {
+            "requester_id": {
+              "type": "string",
+              "description": "The developer_id of the person requesting nearby matches."
+            }
+          },
+          "required": ["requester_id"]
+        }
+      },
+      "instructions": "Call ProximityTool with the given requester_id and return its nearby_developers list exactly as given: a list of { developer_id, proximity } where proximity is 'same_floor' or 'same_building'. Never ask for, infer, or state exact coordinates, addresses, or desk numbers -- ProximityTool intentionally does not give you those.",
+      "tools": ["ProximityTool"],
+      "allow": {
+        "to_upstream": {
+          "sly_data": []
+        }
+      }
+    },
+    {
+      "name": "ProximityTool",
+      "function": {
+        "description": "Simulates finding developers physically near the requester. Returns coarse proximity buckets only; raw coordinates are never returned.",
+        "parameters": {
+          "type": "object",
+          "properties": {
+            "requester_id": {
+              "type": "string",
+              "description": "The developer_id of the requester."
+            }
+          },
+          "required": ["requester_id"]
+        }
+      },
+      "class": "proximity_tool.ProximityTool"
+    },
+
+    // ---------------------------------------------------------------
+    // 4. Compatibility & Recommendation Agent -- scores + drafts the
+    //    human-readable collaboration suggestion
+    // ---------------------------------------------------------------
+    {
+      "name": "compatibility_recommendation_agent",
+      "function": {
+        "description": "Scores compatibility between a requester and each nearby developer, and drafts a concrete collaboration recommendation for the best match.",
+        "parameters": {
+          "type": "object",
+          "properties": {
+            "requester_id": { "type": "string" },
+            "requester_tags": {
+              "type": "array",
+              "items": { "type": "string" }
+            },
+            "candidates": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "developer_id": { "type": "string" },
+                  "tags": { "type": "array", "items": { "type": "string" } },
+                  "proximity": { "type": "string" }
+                }
+              },
+              "description": "Nearby developers with their tags and proximity bucket."
+            }
+          },
+          "required": ["requester_id", "requester_tags", "candidates"]
+        }
+      },
+      "instructions": "For each candidate, call CompatibilityScoringTool with the requester's tags and the candidate's tags to get a deterministic score and shared_tags -- never invent a score yourself. Rank candidates by score (ties broken by proximity: same_floor beats same_building). Pick the top candidate. Draft ONE concrete collaboration suggestion referencing the shared_tags (e.g. a specific kind of GitHub issue, PR review, or pairing session) and, separately, a lightweight in-person suggestion (e.g. 'grab coffee since you're on the same floor'). Return your answer as a single JSON object matching this shape: { \"requester_id\": string, \"match\": { \"developer_id\": string, \"score\": number, \"shared_tags\": [string], \"proximity\": string }, \"github_suggestion\": string, \"in_person_suggestion\": string }. Return only that JSON object, no extra prose.",
+      "tools": ["CompatibilityScoringTool"],
+      "allow": {
+        "to_upstream": {
+          "sly_data": []
+        }
+      }
+    },
+    {
+      "name": "CompatibilityScoringTool",
+      "function": {
+        "description": "Deterministically scores tag overlap between two developer profiles (Jaccard similarity) and returns the shared tags.",
+        "parameters": {
+          "type": "object",
+          "properties": {
+            "profile_a_tags": { "type": "array", "items": { "type": "string" } },
+            "profile_b_tags": { "type": "array", "items": { "type": "string" } }
+          },
+          "required": ["profile_a_tags", "profile_b_tags"]
+        }
+      },
+      "class": "compatibility_scoring_tool.CompatibilityScoringTool"
+    }
+  ]
+}

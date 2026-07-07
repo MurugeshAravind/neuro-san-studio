@@ -207,3 +207,10 @@ memory/
 
 # test local only
 registries/manifest.hocon.test
+
+# large binary tarball
+pyhocon-0.3.63.tar.gz
+# local tool configs, not part of the PoC
+mcp/
+.claude/
+tasks/

@@ -1,0 +1,7 @@
+{
+  "_comment": "MOCK DATA for Clauder PoC. Coordinates are fake and only ever read by ProximityTool. Raw coordinates must stay in sly_data and never be placed in an LLM prompt or chat message.",
+  "dev001": { "building": "Tech Park A", "floor": 4, "lat": 12.9716, "lon": 77.5946 },
+  "dev002": { "building": "Tech Park A", "floor": 4, "lat": 12.9717, "lon": 77.5947 },
+  "dev003": { "building": "Tech Park B", "floor": 9, "lat": 12.9840, "lon": 77.6120 },
+  "dev004": { "building": "Tech Park A", "floor": 4, "lat": 12.9715, "lon": 77.5945 }
+}
