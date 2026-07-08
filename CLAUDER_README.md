@@ -37,7 +37,10 @@ docs/
 6. Run the all-in-one launcher (`python -m run` or your project's
    equivalent) and open NSFlow at `http://127.0.0.1:4173`. Select
    `clauder` from the network list.
-7. Try: *"I'm dev001, who should I collaborate with?"*
+7. Try one of the canned demo prompts:
+   - *"I'm dev001, who should I collaborate with nearby?"*
+   - *"Find a local collaborator for dev002 and explain the match as JSON."*
+   - *"I'm dev004, show me the best nearby developer match without exposing private profile text."*
 
 ## Known gaps to flag to judges up front (don't let them find these first)
 

@@ -14,6 +14,16 @@
   // Note that the file path here is relative to the root level of the repo.
   include "config/llm_config.hocon",
 
+  "metadata": {
+    "description": "Privacy-preserving, proximity-aware developer matchmaker for hackathon demos.",
+    "tags": ["hackathon", "privacy", "developer-productivity"],
+    "sample_queries": [
+      "I'm dev001, who should I collaborate with nearby?",
+      "Find a local collaborator for dev002 and explain the match as JSON.",
+      "I'm dev004, show me the best nearby developer match without exposing private profile text."
+    ]
+  },
+
   "tools": [
 
     // ---------------------------------------------------------------
@@ -35,7 +45,7 @@
           "required": ["requester_id"]
         }
       },
-      "instructions": "You are the Frontman Coordinator for Clauder, a developer matchmaker. Given a requester_id: (1) call proximity_routing_agent with the requester_id to get a list of nearby developers and their proximity bucket (same_floor / same_building). (2) call profile_scoping_agent with the requester_id AND each nearby developer_id to get each person's extracted skill/interest tags -- never ask for or repeat raw profile file text. (3) call compatibility_recommendation_agent with the requester's tags and the list of (developer_id, tags, proximity) for every nearby developer, and return its structured recommendation to the user. Never fabricate developer ids, tags, or proximity information yourself -- only use what the tools/agents return.",
+      "instructions": "You are the Frontman Coordinator for Clauder, a developer matchmaker. Given a requester_id: (1) call proximity_routing_agent with the requester_id to get a list of nearby developers and their proximity bucket (same_floor / same_building). (2) call profile_scoping_agent with the requester_id AND each nearby developer_id to get each person's extracted skill/interest tags -- never ask for or repeat raw profile file text. (3) call compatibility_recommendation_agent with the requester's tags and the list of (developer_id, tags, proximity) for every nearby developer, and return its structured JSON recommendation to the user exactly as provided. Never fabricate developer ids, tags, scores, or proximity information yourself -- only use what the tools/agents return.",
       "tools": [
         "profile_scoping_agent",
         "proximity_routing_agent",
@@ -90,7 +100,7 @@
           "required": ["developer_id"]
         }
       },
-      "class": "profile_reader_tool.ProfileReaderTool"
+      "class": "clauder.profile_reader_tool.ProfileReaderTool"
     },
 
     // ---------------------------------------------------------------
@@ -134,7 +144,7 @@
           "required": ["requester_id"]
         }
       },
-      "class": "proximity_tool.ProximityTool"
+      "class": "clauder.proximity_tool.ProximityTool"
     },
 
     // ---------------------------------------------------------------
@@ -144,7 +154,7 @@
     {
       "name": "compatibility_recommendation_agent",
       "function": {
-        "description": "Scores compatibility between a requester and each nearby developer, and drafts a concrete collaboration recommendation for the best match.",
+        "description": "Scores compatibility between a requester and each nearby developer, and drafts concrete collaboration recommendations.",
         "parameters": {
           "type": "object",
           "properties": {
@@ -169,7 +179,7 @@
           "required": ["requester_id", "requester_tags", "candidates"]
         }
       },
-      "instructions": "For each candidate, call CompatibilityScoringTool with the requester's tags and the candidate's tags to get a deterministic score and shared_tags -- never invent a score yourself. Rank candidates by score (ties broken by proximity: same_floor beats same_building). Pick the top candidate. Draft ONE concrete collaboration suggestion referencing the shared_tags (e.g. a specific kind of GitHub issue, PR review, or pairing session) and, separately, a lightweight in-person suggestion (e.g. 'grab coffee since you're on the same floor'). Return your answer as a single JSON object matching this shape: { \"requester_id\": string, \"match\": { \"developer_id\": string, \"score\": number, \"shared_tags\": [string], \"proximity\": string }, \"github_suggestion\": string, \"in_person_suggestion\": string }. Return only that JSON object, no extra prose.",
+      "instructions": "For each candidate, call CompatibilityScoringTool with the requester's tags and the candidate's tags to get a deterministic compatibility_score and shared_interests -- never invent a score yourself. Rank candidates by compatibility_score descending (ties broken by proximity: same_floor beats same_building). For each ranked candidate, draft a one-sentence rationale grounded only in shared_interests and a collaboration object with two concise fields: github and in_person. Return your answer as a single JSON object matching this shape: { \"query_developer\": string, \"matches\": [ { \"developer_id\": string, \"proximity\": \"same_floor\" | \"same_building\", \"compatibility_score\": number, \"shared_interests\": [string], \"rationale\": string, \"collaboration\": { \"github\": string, \"in_person\": string } } ], \"reveal_on_consent\": [\"contact_handle\", \"desk_location\"] }. Do not include names, exact desk/floor, contact handles, raw profile text, or raw coordinates in the JSON. Return only that JSON object, no extra prose.",
       "tools": ["CompatibilityScoringTool"],
       "allow": {
         "to_upstream": {
@@ -180,7 +190,7 @@
     {
       "name": "CompatibilityScoringTool",
       "function": {
-        "description": "Deterministically scores tag overlap between two developer profiles (Jaccard similarity) and returns the shared tags.",
+        "description": "Deterministically scores tag overlap between two developer profiles (Jaccard similarity) and returns a 0-100 compatibility score plus shared interests.",
         "parameters": {
           "type": "object",
           "properties": {
@@ -190,7 +200,7 @@
           "required": ["profile_a_tags", "profile_b_tags"]
         }
       },
-      "class": "compatibility_scoring_tool.CompatibilityScoringTool"
+      "class": "clauder.compatibility_scoring_tool.CompatibilityScoringTool"
     }
   ]
 }

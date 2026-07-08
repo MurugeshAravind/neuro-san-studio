@@ -15,9 +15,8 @@ Given a requesting developer's id, the system:
    context file (`global.md`) — semantically, not just keyword-matching
    raw text into a prompt.
 3. Scores compatibility between the requester and each nearby candidate.
-4. Recommends the best match plus two concrete next steps: a GitHub
-   collaboration idea and an in-person suggestion (since they're already
-   nearby).
+4. Returns ranked matches with grounded rationale plus GitHub and in-person
+   collaboration ideas.
 
 ## 2. Why this is a strong hackathon entry (judge's view)
 
@@ -104,21 +103,30 @@ no extra prose:
 
 ```json
 {
-  "requester_id": "string",
-  "match": {
-    "developer_id": "string",
-    "score": 0.0,
-    "shared_tags": ["string"],
-    "proximity": "same_floor | same_building"
-  },
-  "github_suggestion": "string",
-  "in_person_suggestion": "string"
+  "query_developer": "string",
+  "matches": [
+    {
+      "developer_id": "string",
+      "proximity": "same_floor | same_building",
+      "compatibility_score": 0,
+      "shared_interests": ["string"],
+      "rationale": "string",
+      "collaboration": {
+        "github": "string",
+        "in_person": "string"
+      }
+    }
+  ],
+  "reveal_on_consent": ["contact_handle", "desk_location"]
 }
 ```
 
-`score` and `shared_tags` come from `CompatibilityScoringTool` (Jaccard
-similarity), never invented by the LLM. `proximity` only ever takes the
-values `ProximityTool` produces.
+`compatibility_score` is an integer from 0 to 100, and
+`shared_interests` come from `CompatibilityScoringTool` (Jaccard
+similarity scaled to 100), never invented by the LLM. `proximity` only ever
+takes the values `ProximityTool` produces. Names, contact handles, exact
+desk/floor values, raw profile text, and raw coordinates stay out of the
+JSON.
 
 ## 6. Known gaps / things to flag proactively
 

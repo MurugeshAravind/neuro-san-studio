@@ -4,8 +4,8 @@ CompatibilityScoringTool (mock / PoC version)
 Deterministically scores compatibility between two developers based on
 overlap of their extracted skill/interest tags (Jaccard similarity). This
 keeps the actual score reproducible and testable -- the LLM's job is only
-to turn the (score, shared_tags) result into a human-readable suggestion,
-not to invent the number itself.
+to turn the (compatibility_score, shared_interests) result into a
+human-readable suggestion, not to invent the number itself.
 """
 
 from typing import Any, Dict, List
@@ -24,11 +24,11 @@ class CompatibilityScoringTool(CodedTool):
         shared = sorted(set_a & set_b)
         union = set_a | set_b
 
-        score = round(len(shared) / len(union), 2) if union else 0.0
+        score = round((len(shared) / len(union)) * 100) if union else 0
 
         return {
-            "score": score,
-            "shared_tags": shared,
+            "compatibility_score": score,
+            "shared_interests": shared,
         }
 
     async def async_invoke(self, args: Dict[str, Any], sly_data: Dict[str, Any]) -> Any:
